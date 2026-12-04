@@ -1,0 +1,16 @@
+.venv/
+.vscode/
+.env
+dados/raw/*
+dados/extraidos/*
+dados/parquet/*
+dados/logs/*
+dados/ml/*
+!dados/ml/.gitkeep
+!dados/raw/.gitkeep
+!dados/extraidos/.gitkeep
+!dados/parquet/.gitkeep
+!dados/logs/.gitkeep
+ivy-cache/
+__pycache__/
+*.pyc
