@@ -1,0 +1,18 @@
+# Perfil para máquinas com pouca memória no Docker (ex.: WSL2 com ~8 GB).
+# Usa um único Worker com 8 núcleos em vez de três Workers de 5 GB.
+#
+# Subir os serviços:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d postgres spark-master spark-worker
+#
+# Rodar um job (--no-deps evita subir os Workers 2 e 3):
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml --profile tools run --rm --no-deps spark-submit `
+#     --master spark://spark-master:7077 --deploy-mode client `
+#     --driver-memory 1g --executor-memory 3g --executor-cores 8 `
+#     --conf spark.cores.max=8 ... /opt/cnpj/app/<script>.py ...
+services:
+  spark-worker:
+    mem_limit: 5g
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077", "--cores", "8", "--memory", "4G", "--webui-port", "8081"]
+
+  spark-submit:
+    mem_limit: 3g

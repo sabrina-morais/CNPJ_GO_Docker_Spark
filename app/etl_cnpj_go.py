@@ -107,8 +107,14 @@ def main():
                             F.concat("cnpj_basico", "cnpj_ordem", "cnpj_dv"))
                 .withColumn("competencia", F.lit(comp)))
 
+    # Grava o recorte de GO primeiro e relê do Parquet: assim os CSVs nacionais de
+    # Estabelecimentos são varridos uma única vez, e não a cada join ou gravação.
+    write_parquet(estab_go, str(out / "estabelecimentos_go"))
+    print(f"[Parquet] estabelecimentos_go: {out / 'estabelecimentos_go'}")
+    estab_go = spark.read.parquet(str(out / "estabelecimentos_go"))
+
     # 2) Empresas e sócios são nacionais: mantemos apenas raízes de CNPJ presentes em GO.
-    roots_go = estab_go.select("cnpj_basico").distinct()
+    roots_go = estab_go.select("cnpj_basico").distinct().cache()
     empresas_all = read_group(spark, *LAYOUTS["empresas"], args.input)
     empresas_go = empresas_all.join(roots_go, "cnpj_basico", "left_semi")
 
@@ -128,7 +134,6 @@ def main():
 
     # 5) Grava Parquet com partição de competência; detalhe de Goiás e dimensões.
     for name, df in {
-        "estabelecimentos_go": estab_go,
         "empresas_go": empresas_go,
         "socios_go": socios_go,
         "simples_go": simples_go
@@ -138,6 +143,15 @@ def main():
 
     for name, df in dimensions.items():
         write_parquet(df, str(Path(args.parquet) / "dimensoes" / name))
+
+    # A carga no PostgreSQL parte dos Parquets já gravados, sem reprocessar os CSVs.
+    empresas_go = spark.read.parquet(str(out / "empresas_go"))
+    socios_go = spark.read.parquet(str(out / "socios_go"))
+    simples_go = spark.read.parquet(str(out / "simples_go"))
+    dimensions = {
+        name: spark.read.parquet(str(Path(args.parquet) / "dimensoes" / name))
+        for name in dimensions
+    }
 
     # 6) Substitui as tabelas de detalhe para a competência corrente.
     # O PostgreSQL guarda o snapshot mais recente; Parquet mantém as competências históricas.
