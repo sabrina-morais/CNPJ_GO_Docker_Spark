@@ -1,8 +1,8 @@
 # CNPJ Goiás — risco de encerramento de empresas com Random Forest no Spark
 
-Pipeline de dados para processar os arquivos públicos do Cadastro Nacional da Pessoa Jurídica (CNPJ), disponibilizados pela Receita Federal do Brasil, selecionar os estabelecimentos de Goiás (GO), consolidar os dados em Parquet e PostgreSQL e executar análises distribuídas com Apache Spark. O modelo principal é um Random Forest do `pyspark.ml` que estima o risco de encerramento de empresas abertas em Goiás há 2 a 5 anos, comparado com modelos de referência. Uma análise exploratória complementar agrupa os municípios goianos por perfil empresarial com K-Means.
+Pipeline de dados para processar os arquivos públicos do Cadastro Nacional da Pessoa Jurídica (CNPJ), disponibilizados pela Receita Federal do Brasil, selecionar os estabelecimentos de Goiás (GO), consolidar os dados em Parquet e PostgreSQL e executar análises distribuídas com Apache Spark. O modelo principal é um Random Forest do `pyspark.ml` que estima o risco de encerramento de empresas abertas em Goiás há 2 a 5 anos, comparado com modelos de referência.
 
-> **Escopo da versão atual:** processamento de uma competência (snapshot) por execução. Os arquivos Parquet são organizados por competência, mas as tabelas operacionais `cnpj` no PostgreSQL representam somente a carga mais recente. Os modelos de risco de encerramento e de polos podem ser executados por competência e gravam seus resultados identificados pela competência.
+> **Escopo da versão atual:** processamento de uma competência (snapshot) por execução. Os arquivos Parquet são organizados por competência, mas as tabelas operacionais `cnpj` no PostgreSQL representam somente a carga mais recente. O modelo de risco de encerramento pode ser executado por competência e grava seus resultados identificados pela competência.
 
 ## Sumário
 
@@ -15,7 +15,6 @@ Pipeline de dados para processar os arquivos públicos do Cadastro Nacional da P
 - [Execução do pipeline ETL](#execução-do-pipeline-etl)
 - [Consultas com Spark](#consultas-com-spark)
 - [Modelo de risco de encerramento (Random Forest)](#modelo-de-risco-de-encerramento-random-forest)
-- [Análise exploratória: polos empresariais (K-Means)](#análise-exploratória-polos-empresariais-k-means)
 - [Metabase e visualização](#metabase-e-visualização)
 - [Validação e monitoramento](#validação-e-monitoramento)
 - [Limitações e cuidados](#limitações-e-cuidados)
@@ -31,8 +30,7 @@ Pipeline de dados para processar os arquivos públicos do Cadastro Nacional da P
 5. Persistir os dados detalhados em Parquet e disponibilizar uma camada relacional para consultas.
 6. Permitir consultas cadastrais com Spark.
 7. Estimar o risco de encerramento de empresas novas com um Pipeline de Random Forest do `pyspark.ml`, ajustado com validação e comparado com regressão logística, árvore de decisão e classe majoritária.
-8. Como análise exploratória complementar, agrupar os municípios goianos em perfis empresariais usando K-Means.
-9. Disponibilizar resultados analíticos no PostgreSQL para exploração e dashboards no Metabase.
+8. Disponibilizar resultados analíticos no PostgreSQL para exploração e dashboards no Metabase.
 
 ## Arquitetura
 
@@ -63,9 +61,7 @@ Arquivos oficiais da Receita Federal (WebDAV)
           |                |
           v                v
 app/ml/modelo_sobrevivencia.py   SQL / consultas
- (Random Forest, principal)
-app/ml/modelo_polos.py
- (K-Means, exploratório)
+   (Random Forest)
           |
      Spark MLlib
           |
@@ -73,7 +69,7 @@ app/ml/modelo_polos.py
      |                       |
      v                       v
  dados/ml/sobrevivencia   PostgreSQL
- dados/ml/polos           schema ml
+                          schema ml
                             |
                             v
                         Metabase
@@ -89,7 +85,7 @@ app/ml/modelo_polos.py
 | Apache Spark 4.0.1 | Leitura distribuída, filtros, cruzamentos, transformações e consultas |
 | Parquet | Armazenamento analítico por competência, adequado a reprocessamento |
 | PostgreSQL 17 | Camada relacional para consultas e persistência dos resultados analíticos |
-| `pyspark.ml` | Pipeline do Random Forest (indexação, montagem de vetores, ajuste e avaliação) e K-Means exploratório |
+| `pyspark.ml` | Pipeline do Random Forest (indexação, montagem de vetores, ajuste e avaliação) |
 | Metabase | Exploração visual dos dados e construção de dashboards |
 | Docker Compose | Orquestração dos serviços |
 
@@ -109,8 +105,7 @@ CNPJ_GO_Docker_Spark/
 │   ├── etl_cnpj_go.py
 │   ├── consulta_spark.py
 │   ├── ml/
-│   │   ├── modelo_sobrevivencia.py
-│   │   └── modelo_polos.py
+│   │   └── modelo_sobrevivencia.py
 │   └── requirements-local.txt
 ├── docker/
 │   └── spark/
@@ -118,7 +113,6 @@ CNPJ_GO_Docker_Spark/
 ├── sql/
 │   ├── 01_schema.sql
 │   ├── 02_consultas.sql
-│   ├── 03_ml_resultados.sql
 │   └── 04_ml_sobrevivencia.sql
 ├── dados/                  # diretórios locais; conteúdo de dados não versionado
 │   ├── raw/
@@ -174,7 +168,7 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml --profile tools
   /opt/cnpj/app/etl_cnpj_go.py --competencia 2026-11
 ```
 
-Nessa configuração, a competência 2026-11 levou 7 min 41 s no ETL, 22 min no Random Forest (com o Gradient Boosting de comparação) e 1 min 50 s no K-Means. No Windows, execute os comandos no PowerShell: o Git Bash converte caminhos como `/opt/cnpj/...` em caminhos do Windows (ou use `MSYS_NO_PATHCONV=1`).
+Nessa configuração, a competência 2026-11 levou 7 min 41 s no ETL, 22 min no Random Forest (com o Gradient Boosting de comparação). No Windows, execute os comandos no PowerShell: o Git Bash converte caminhos como `/opt/cnpj/...` em caminhos do Windows (ou use `MSYS_NO_PATHCONV=1`).
 
 ### Requisitos recomendados
 
@@ -419,148 +413,6 @@ Os resultados ficam em `dados/ml/sobrevivencia/competencia=AAAA-MM/` (`resumo.js
 - "Encerrada" é a situação cadastral: empresas inativas que não pediram baixa aparecem como ativas.
 - Uma única competência: o modelo não acompanha a mesma empresa no tempo.
 
-## Análise exploratória: polos empresariais (K-Means)
-
-> Análise complementar, feita antes do modelo principal. O K-Means não tem resposta certa para comparar, então serve para descrever perfis de municípios, não para avaliar desempenho preditivo.
-
-### Objetivo e método
-
-`app/ml/modelo_polos.py` aplica K-Means do `pyspark.ml` para agrupar municípios de Goiás de acordo com indicadores cadastrais empresariais. A análise inclui:
-
-- volume de estabelecimentos e empresas distintas;
-- estabelecimentos ativos, baixados, suspensos e inaptos;
-- inícios de atividade nos 36 meses anteriores à data de referência;
-- diversidade de CNAEs e de divisões CNAE;
-- porte empresarial, capital social declarado, Simples Nacional e MEI;
-- taxas derivadas desses indicadores.
-
-As variáveis selecionadas são montadas com `VectorAssembler` e padronizadas com `StandardScaler`. O modelo avalia os valores de `k` no intervalo solicitado e utiliza silhouette para selecionar, entre os candidatos testados, o melhor resultado. A semente padrão é 42.
-
-### Pré-requisitos
-
-- ETL concluído para a competência analisada;
-- Parquets em `dados/parquet/competencia=AAAA-MM/`;
-- dimensão municipal em `dados/parquet/dimensoes/municipio/`;
-- tabelas de destino criadas no PostgreSQL pelo script `sql/03_ml_resultados.sql`;
-- serviços PostgreSQL e Spark ativos.
-
-Crie as tabelas analíticas (uma vez por banco):
-
-```powershell
-Get-Content .\sql\03_ml_resultados.sql | docker compose exec -T postgres psql -U cnpj -d cnpj_go
-```
-
-Se o usuário PostgreSQL tiver outro nome, substitua `cnpj`.
-
-### Execução
-
-```powershell
-docker compose --profile tools run --rm spark-submit `
-  --master spark://spark-master:7077 `
-  --deploy-mode client `
-  --driver-memory 2g `
-  --executor-memory 3g `
-  --executor-cores 4 `
-  --conf spark.cores.max=12 `
-  --conf spark.dynamicAllocation.enabled=false `
-  --conf spark.sql.shuffle.partitions=48 `
-  --conf spark.sql.adaptive.enabled=true `
-  --conf spark.driver.maxResultSize=1g `
-  --conf spark.jars.ivy=/tmp/.ivy2 `
-  --packages org.postgresql:postgresql:42.7.8 `
-  /opt/cnpj/app/ml/modelo_polos.py `
-  --competencia AAAA-MM `
-  --parquet /data/parquet `
-  --output /data/ml/polos `
-  --k-min 2 `
-  --k-max 6
-```
-
-Parâmetros adicionais disponíveis:
-
-| Parâmetro | Padrão | Descrição |
-|---|---:|---|
-| `--competencia` | obrigatório | Competência `AAAA-MM` |
-| `--parquet` | `/data/parquet` | Diretório raiz dos Parquets de entrada |
-| `--output` | `/data/ml/polos` | Diretório de saída dos resultados |
-| `--k-min` | 2 | Menor quantidade de clusters testada |
-| `--k-max` | 6 | Maior quantidade de clusters testada |
-| `--seed` | 42 | Semente aleatória do K-Means |
-| `--max-iter` | 50 | Máximo de iterações do K-Means |
-| `--overwrite-parquet` | desativado | Permite sobrescrever a saída Parquet da competência |
-
-### Resultados gerados
-
-Os Parquets de saída são organizados por competência:
-
-```text
-dados/ml/polos/
-└── competencia=AAAA-MM/
-    ├── municipios/
-    ├── perfis_clusters/
-    ├── metricas_k/
-    └── ranking_cnae/
-```
-
-O PostgreSQL recebe os resultados no schema `ml`:
-
-| Tabela | Conteúdo |
-|---|---|
-| `ml.polos_municipio` | Município, cluster, perfil e indicadores |
-| `ml.perfis_cluster` | Estatísticas agregadas e rótulos interpretativos dos clusters |
-| `ml.metricas_kmeans` | Silhouette por valor de k e indicação do modelo escolhido |
-| `ml.ranking_cnae_municipio` | Até cinco CNAEs principais por município, com participação e cluster |
-
-A rotina remove previamente apenas os registros da competência em execução e insere os novos resultados. Assim, as competências de resultados de ML podem coexistir no schema `ml`, desde que a carga de entrada correspondente esteja disponível e seja executada corretamente.
-
-### Consultas SQL de exemplo
-
-```sql
--- Distribuição dos municípios por cluster
-SELECT competencia, cluster, perfil_cluster, COUNT(*) AS municipios
-FROM ml.polos_municipio
-WHERE competencia = 'AAAA-MM'
-GROUP BY competencia, cluster, perfil_cluster
-ORDER BY cluster;
-
--- Indicadores municipais
-SELECT municipio, nome_municipio, cluster, perfil_cluster,
-       estabelecimentos_ativos, empresas_distintas,
-       taxa_atividade, taxa_abertura_recente_36m
-FROM ml.polos_municipio
-WHERE competencia = 'AAAA-MM'
-ORDER BY estabelecimentos_ativos DESC;
-
--- Comparação dos valores de k
-SELECT k, silhouette, municipios, modelo_escolhido
-FROM ml.metricas_kmeans
-WHERE competencia = 'AAAA-MM'
-ORDER BY k;
-
--- Perfil agregado dos clusters
-SELECT *
-FROM ml.perfis_cluster
-WHERE competencia = 'AAAA-MM'
-ORDER BY ordem_perfil;
-
--- CNAEs mais representativos por município
-SELECT *
-FROM ml.ranking_cnae_municipio
-WHERE competencia = 'AAAA-MM'
-ORDER BY municipio, ranking;
-```
-
-Substitua `AAAA-MM` pela competência processada.
-
-### Interpretação e limites metodológicos
-
-- Silhouette é uma métrica relativa de coesão e separação dos clusters entre os valores de `k` avaliados; não existe um limiar universal que garanta qualidade.
-- Examine os indicadores por cluster antes de atribuir significado econômico aos grupos.
-- Os identificadores numéricos dos clusters são rótulos técnicos e não representam uma hierarquia.
-- O índice usado para ordenar os perfis é interpretativo; não é uma medida observada de crescimento econômico.
-- `taxa_abertura_recente_36m` mede a proporção de estabelecimentos cuja data de início de atividade está nos 36 meses anteriores à competência. Não é uma série de aberturas mensais.
-- Uma única competência permite segmentação transversal dos municípios, mas não permite afirmar tendência, crescimento histórico, causalidade ou previsão.
-
 ## Metabase e visualização
 
 O serviço Metabase é disponibilizado em http://localhost:3000. Na configuração inicial:
@@ -569,7 +421,7 @@ O serviço Metabase é disponibilizado em http://localhost:3000. Na configuraç�
 2. Adicione uma conexão PostgreSQL para o banco `cnpj_go`.
 3. Se o Metabase estiver no mesmo Docker Compose, utilize `postgres` como host e `5432` como porta (não `localhost:5433`).
 4. Utilize o usuário e a senha definidos no `.env`.
-5. Explore o schema `ml` para construir perguntas e dashboards: tabelas `ml.rf_*` (risco de encerramento: métricas, decis, limiares, importâncias) e `ml.polos_municipio` (análise exploratória).
+5. Explore o schema `ml` para construir perguntas e dashboards: tabelas `ml.rf_*` (risco de encerramento: métricas, decis, limiares, importâncias).
 
 A configuração persistente do Metabase fica no volume Docker `metabase_data`. O dashboard é configurado pela interface do Metabase e não é criado automaticamente pelos scripts SQL deste repositório.
 
@@ -620,11 +472,6 @@ SELECT COUNT(*) AS socios FROM cnpj.socio;
 SELECT modelo, auc_roc, acuracia, precisao, recall
 FROM ml.rf_metricas
 WHERE competencia = '2026-11';
-
-SELECT competencia, COUNT(*) AS municipios
-FROM ml.polos_municipio
-GROUP BY competencia
-ORDER BY competencia;
 ```
 
 Na carga estadual, a consulta de UF deve retornar somente `GO`.
@@ -661,9 +508,8 @@ Etapas sugeridas:
 3. **Histórico relacional:** evoluir as tabelas de `cnpj` para tabelas históricas ou fatos com competência e chaves adequadas, sem depender do `TRUNCATE` do snapshot atual.
 4. **Qualidade e comparabilidade:** padronizar códigos, tratar alterações de layout e distinguir mudanças reais de mudanças cadastrais ou de metodologia.
 5. **Indicadores temporais:** calcular variação do estoque de estabelecimentos ativos, aberturas e baixas por período, saldo líquido, taxas de crescimento e evolução por CNAE e município.
-6. **Clusters ao longo do tempo:** avaliar estabilidade dos perfis, transição de municípios entre grupos e mudanças na concentração setorial. Como o K-Means pode renumerar clusters entre execuções, será necessário alinhar os grupos entre competências antes de interpretar transições.
-7. **Validação analítica:** definir período mínimo, cobertura, tratamento de dados ausentes e critérios para comparar municípios e setores.
-8. **Visualização:** acrescentar séries temporais, mapas e indicadores comparativos ao dashboard do Metabase.
+6. **Validação analítica:** definir período mínimo, cobertura, tratamento de dados ausentes e critérios para comparar municípios e setores.
+7. **Visualização:** acrescentar séries temporais, mapas e indicadores comparativos ao dashboard do Metabase.
 
 Com múltiplas competências comparáveis, o projeto poderá investigar evolução e dinâmica empresarial. A análise temporal deverá ser implementada e validada antes de apresentar conclusões de crescimento ou tendência.
 
